@@ -1407,12 +1407,16 @@ document.addEventListener('click', function() {
                     }
                 }
 
-                editor.setValue('');
+                editor.setValue('\n');
                 currentFileHandle = null;
                 currentFileName = null;
                 updateFileStatus(null);
                 editor.clearHistory();
-                editor.focus();
+                editor.refresh();
+                setTimeout(() => {
+                    editor.setCursor(0, 0);
+                    editor.focus();
+                }, 50);
 
                 if (isElectron) {
                     await window.electronAPI.newFile();

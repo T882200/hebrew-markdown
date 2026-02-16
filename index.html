@@ -437,6 +437,10 @@
             <div class="tool-divider"></div>
 
             <div class="tool-group">
+                <button class="btn" id="new-btn" title="מסמך חדש">
+                    <i class="fa-solid fa-file-circle-plus"></i>
+                    <span class="tooltip">מסמך חדש (Ctrl+N)</span>
+                </button>
                 <button class="btn" id="open-btn" title="פתח קובץ">
                     <i class="fa-solid fa-folder-open"></i>
                     <span class="tooltip">פתח קובץ (Ctrl+O)</span>
@@ -445,8 +449,12 @@
                     <i class="fa-solid fa-trash-can"></i>
                     <span class="tooltip">נקה</span>
                 </button>
+                <button class="btn" id="save-as-btn" title="שמור בשם">
+                    <i class="fa-regular fa-floppy-disk"></i>
+                    <span class="tooltip">שמור בשם (Ctrl+Shift+S)</span>
+                </button>
                 <button class="btn primary" id="save-btn" title="שמור">
-                    <i class="fa-solid fa-save"></i>
+                    <i class="fa-solid fa-floppy-disk"></i>
                     <span class="tooltip">שמור (Ctrl+S)</span>
                 </button>
             </div>
@@ -668,7 +676,7 @@
             editor.getWrapperElement().addEventListener('keydown', function (e) {
                 // Check for keyboard shortcuts
                 if ((e.ctrlKey || e.metaKey) && e.key === 'b') {
-                    e.preventDefault(); // Prevent default browser behavior
+                    e.preventDefault();
                     applyBoldFormatting(editor);
                 }
                 else if ((e.ctrlKey || e.metaKey) && e.key === 'i') {
@@ -679,6 +687,10 @@
                     e.preventDefault();
                     applyLinkFormatting(editor);
                 }
+                else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'S') {
+                    e.preventDefault();
+                    saveDocumentAs();
+                }
                 else if ((e.ctrlKey || e.metaKey) && e.key === 's') {
                     e.preventDefault();
                     saveDocument();
@@ -686,6 +698,10 @@
                 else if ((e.ctrlKey || e.metaKey) && e.key === 'o') {
                     e.preventDefault();
                     openDocument();
+                }
+                else if ((e.ctrlKey || e.metaKey) && e.key === 'n') {
+                    e.preventDefault();
+                    newDocument();
                 }
             });
 
@@ -1353,7 +1369,7 @@ document.addEventListener('click', function() {
             // ===== FILE OPERATIONS SYSTEM =====
             // Track the current file handle (File System Access API) and filename
             let currentFileHandle = null;
-            let currentFileName = 'markdown_document.md';
+            let currentFileName = null; // null = unsaved new document
             let isElectron = !!(window.electronAPI);
 
             // Detect platform for path separator hints
@@ -1371,25 +1387,50 @@ document.addEventListener('click', function() {
 
             // Update status bar with current filename
             function updateFileStatus(name) {
-                currentFileName = name || 'markdown_document.md';
+                currentFileName = name || null;
                 const statsEl = document.getElementById('stats');
                 const text = editor.getValue();
                 const words = text.trim().split(/\s+/).filter(w => w.length > 0).length;
                 const chars = text.length;
+                const displayName = currentFileName || 'מסמך חדש (לא נשמר)';
                 statsEl.innerHTML = `<i class="fa-solid fa-chart-simple"></i> ${words} מילים | ${chars} תווים` +
-                    `<span class="file-indicator" title="${currentFileName}"> | <i class="fa-solid fa-file"></i> ${currentFileName}</span>`;
+                    `<span class="file-indicator" title="${displayName}"> | <i class="fa-solid fa-file"></i> ${displayName}</span>`;
+            }
+
+            // === NEW DOCUMENT ===
+            document.getElementById('new-btn').addEventListener('click', newDocument);
+
+            async function newDocument() {
+                if (editor.getValue().trim().length > 0) {
+                    if (!confirm('המסמך הנוכחי לא נשמר. האם להמשיך ולפתוח מסמך חדש?')) {
+                        return;
+                    }
+                }
+
+                editor.setValue('');
+                currentFileHandle = null;
+                currentFileName = null;
+                updateFileStatus(null);
+                editor.clearHistory();
+                editor.focus();
+
+                if (isElectron) {
+                    await window.electronAPI.newFile();
+                }
             }
 
             // === SAVE DOCUMENT ===
             document.getElementById('save-btn').addEventListener('click', saveDocument);
+            document.getElementById('save-as-btn').addEventListener('click', saveDocumentAs);
 
             async function saveDocument() {
                 const content = editor.getValue();
+                const suggestedName = currentFileName || 'markdown_document.md';
 
                 // 1) Electron native save
                 if (isElectron) {
                     try {
-                        const result = await window.electronAPI.saveFile(content, currentFileName);
+                        const result = await window.electronAPI.saveFile(content, suggestedName);
                         if (result.success) {
                             currentFileName = result.fileName;
                             updateFileStatus(currentFileName);
@@ -1412,9 +1453,9 @@ document.addEventListener('click', function() {
                             return;
                         }
 
-                        // Otherwise show save picker
+                        // Otherwise show save picker (new document or first save)
                         const handle = await window.showSaveFilePicker({
-                            suggestedName: currentFileName,
+                            suggestedName: suggestedName,
                             types: [{
                                 description: 'Markdown Files',
                                 accept: { 'text/markdown': ['.md', '.markdown'] }
@@ -1446,25 +1487,27 @@ document.addEventListener('click', function() {
             }
 
             function fallbackSave(content) {
+                const downloadName = currentFileName || 'markdown_document.md';
                 const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = url;
-                a.download = currentFileName;
+                a.download = downloadName;
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
                 URL.revokeObjectURL(url);
-                updateFileStatus(currentFileName);
+                updateFileStatus(downloadName);
             }
 
             // === SAVE AS (always show picker) ===
             async function saveDocumentAs() {
                 const content = editor.getValue();
+                const suggestedName = currentFileName || 'markdown_document.md';
 
                 if (isElectron) {
                     try {
-                        const result = await window.electronAPI.saveFileAs(content, currentFileName);
+                        const result = await window.electronAPI.saveFileAs(content, suggestedName);
                         if (result.success) {
                             currentFileName = result.fileName;
                             updateFileStatus(currentFileName);
@@ -1478,7 +1521,7 @@ document.addEventListener('click', function() {
                 if (hasFileSystemAccess()) {
                     try {
                         const handle = await window.showSaveFilePicker({
-                            suggestedName: currentFileName,
+                            suggestedName: suggestedName,
                             types: [{
                                 description: 'Markdown Files',
                                 accept: { 'text/markdown': ['.md', '.markdown'] }
@@ -1587,6 +1630,7 @@ document.addEventListener('click', function() {
 
             // === Electron menu event listeners ===
             if (isElectron) {
+                window.electronAPI.onMenuNew(() => newDocument());
                 window.electronAPI.onMenuOpen(() => openDocument());
                 window.electronAPI.onMenuSave(() => saveDocument());
                 window.electronAPI.onMenuSaveAs(() => saveDocumentAs());
@@ -1619,11 +1663,19 @@ document.addEventListener('click', function() {
                 updateStats(editor.getValue());
             });
 
-            // Global keyboard shortcut for open (outside editor too)
+            // Global keyboard shortcuts (outside editor too)
             document.addEventListener('keydown', function (e) {
-                if ((e.ctrlKey || e.metaKey) && e.key === 'o') {
+                if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'S') {
+                    e.preventDefault();
+                    saveDocumentAs();
+                }
+                else if ((e.ctrlKey || e.metaKey) && e.key === 'o') {
                     e.preventDefault();
                     openDocument();
+                }
+                else if ((e.ctrlKey || e.metaKey) && e.key === 'n') {
+                    e.preventDefault();
+                    newDocument();
                 }
             });
 

@@ -11,7 +11,7 @@ function createWindow() {
         height: 800,
         minWidth: 600,
         minHeight: 400,
-        icon: path.join(__dirname, '..', 'images', 'icon.svg'),
+        icon: path.join(__dirname, '..', 'images', 'icon.png'),
         webPreferences: {
             preload: path.join(__dirname, 'preload.js'),
             contextIsolation: true,
@@ -33,10 +33,16 @@ function createWindow() {
             label: 'קובץ',
             submenu: [
                 {
+                    label: 'מסמך חדש',
+                    accelerator: 'CmdOrCtrl+N',
+                    click: () => mainWindow.webContents.send('menu-new')
+                },
+                {
                     label: 'פתח קובץ...',
                     accelerator: 'CmdOrCtrl+O',
                     click: () => mainWindow.webContents.send('menu-open')
                 },
+                { type: 'separator' },
                 {
                     label: 'שמור',
                     accelerator: 'CmdOrCtrl+S',
@@ -84,6 +90,13 @@ function createWindow() {
 }
 
 // === IPC Handlers for file operations ===
+
+// New document - reset file path
+ipcMain.handle('new-file', async () => {
+    currentFilePath = null;
+    mainWindow.setTitle('Hebrew Markdown');
+    return { success: true };
+});
 
 // Open file dialog
 ipcMain.handle('open-file', async () => {

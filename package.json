@@ -26,16 +26,16 @@
     ],
     "win": {
       "target": "portable",
-      "icon": "images/icon.svg"
+      "icon": "images/icon.png"
     },
     "linux": {
       "target": "AppImage",
-      "icon": "images/icon.svg",
+      "icon": "images/icon.png",
       "category": "Office"
     },
     "mac": {
       "target": "dmg",
-      "icon": "images/icon.svg",
+      "icon": "images/icon.png",
       "category": "public.app-category.productivity"
     },
     "portable": {
